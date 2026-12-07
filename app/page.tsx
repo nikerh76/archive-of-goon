@@ -98,28 +98,37 @@ export default function HomePage() {
   }
 
   useEffect(() => {
-    fetchComics();
+  fetchComics();
 
-    // Muat favorit lokal pembaca
-    try {
-      const savedFavs = localStorage.getItem("aog_reader_favs");
-      if (savedFavs) setLocalFavIds(JSON.parse(savedFavs));
+  try {
+    const savedFavs = localStorage.getItem("aog_reader_favs");
+    if (savedFavs) setLocalFavIds(JSON.parse(savedFavs));
 
-      const savedCustom = localStorage.getItem("aog_custom_genres");
-      const savedHidden = localStorage.getItem("aog_hidden_genres");
-      if (savedCustom) setCustomGenres(JSON.parse(savedCustom));
-      if (savedHidden) setHiddenGenres(JSON.parse(savedHidden));
-    } catch {}
+    const savedCustom = localStorage.getItem("aog_custom_genres");
+    const savedHidden = localStorage.getItem("aog_hidden_genres");
+    if (savedCustom) setCustomGenres(JSON.parse(savedCustom));
+    if (savedHidden) setHiddenGenres(JSON.parse(savedHidden));
+  } catch {}
 
-    // Cek sesi admin aktif di tab ini atau parameter ?admin=1
-    const savedAdminSecret = sessionStorage.getItem("aog_admin_secret");
-    if (savedAdminSecret) {
-      setAdminToken(savedAdminSecret);
-      setIsAdmin(true);
-    } else if (typeof window !== "undefined" && window.location.search.includes("admin=1")) {
-      setLoginModalOpen(true);
-    }
-  }, []);
+  const isAdminUrl =
+    typeof window !== "undefined" && window.location.search.includes("admin=1");
+
+  if (!isAdminUrl) {
+    // Paksa mode pembaca jika membuka URL publik tanpa ?admin=1
+    sessionStorage.removeItem("aog_admin_secret");
+    setAdminToken("");
+    setIsAdmin(false);
+    return;
+  }
+
+  const savedAdminSecret = sessionStorage.getItem("aog_admin_secret");
+  if (savedAdminSecret) {
+    setAdminToken(savedAdminSecret);
+    setIsAdmin(true);
+  } else {
+    setLoginModalOpen(true);
+  }
+}, []);
 
   async function handleAdminLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -1182,3 +1191,4 @@ export default function HomePage() {
     </>
   );
 }
+
