@@ -410,9 +410,9 @@ export default function HomePage() {
       headers: { "x-admin-secret": adminToken },
     });
     if (!res.ok) {
-      alert("Gagal menghapus: Sesi admin tidak valid.");
-      return;
-    }
+  const errData = await res.json().catch(() => ({}));
+  throw new Error(errData.error || "Gagal menyimpan komik.");
+  }
     setDetailComic(null);
     await fetchComics();
   }

@@ -10,9 +10,11 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const secret = req.headers.get("x-admin-secret");
-    if (!process.env.ADMIN_SECRET || secret !== process.env.ADMIN_SECRET) {
-      return NextResponse.json({ error: "Akses ditolak: Khusus Admin" }, { status: 401 });
+    const secret = String(req.headers.get("x-admin-secret") ?? "").trim();
+    const envSecret = String(process.env.ADMIN_SECRET ?? "").trim();
+
+    if (!envSecret || secret !== envSecret) {
+      return NextResponse.json({ error: "Akses ditolak: Token admin tidak cocok." }, { status: 401 });
     }
 
     await connectDB();
@@ -66,6 +68,7 @@ export async function POST(req: Request) {
       title: body.title,
       category: body.category,
       synopsis: body.synopsis,
+      authors: body.authors || [],
       tags: body.tags,
       coverUrl: coverUrl || `https://placehold.co/400x600/1f1f1f/c93b5b?text=%23${body.code}`,
       coverDriveId,

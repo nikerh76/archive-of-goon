@@ -4,9 +4,11 @@ import { Comic } from "@/models/Comic";
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const secret = req.headers.get("x-admin-secret");
-    if (!process.env.ADMIN_SECRET || secret !== process.env.ADMIN_SECRET) {
-      return NextResponse.json({ error: "Akses ditolak: Khusus Admin" }, { status: 401 });
+    const secret = String(req.headers.get("x-admin-secret") ?? "").trim();
+    const envSecret = String(process.env.ADMIN_SECRET ?? "").trim();
+
+    if (!envSecret || secret !== envSecret) {
+      return NextResponse.json({ error: "Akses ditolak: Token admin tidak cocok." }, { status: 401 });
     }
 
     await connectDB();
@@ -21,9 +23,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
 export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const secret = req.headers.get("x-admin-secret");
-    if (!process.env.ADMIN_SECRET || secret !== process.env.ADMIN_SECRET) {
-      return NextResponse.json({ error: "Akses ditolak: Khusus Admin" }, { status: 401 });
+    const secret = String(req.headers.get("x-admin-secret") ?? "").trim();
+    const envSecret = String(process.env.ADMIN_SECRET ?? "").trim();
+
+    if (!envSecret || secret !== envSecret) {
+      return NextResponse.json({ error: "Akses ditolak: Token admin tidak cocok." }, { status: 401 });
     }
 
     await connectDB();
