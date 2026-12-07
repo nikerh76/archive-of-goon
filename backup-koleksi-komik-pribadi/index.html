@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Koleksi Komik Pribadi - Admin & Reader</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <style>
+    :root {
+      --bg-main: #0d0d0d;
+      --bg-nav: #1f1f1f;
+      --bg-card: #181818;
+      --accent: #ed2553;
+      --accent-hover: #d11b45;
+    }
+    body {
+      background-color: var(--bg-main);
+      color: #e5e5e5;
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #121212; }
+    ::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #ed2553; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOP NAVBAR -->
+  <header class="bg-[#1f1f1f] border-b border-zinc-800 sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-3">
+      <!-- Logo -->
+      <button onclick="switchView('home')" class="flex items-center gap-2 shrink-0 group">
+        <span class="text-[#ed2553] font-black text-2xl tracking-tighter">K</span>
+        <span class="hidden sm:inline font-bold text-white tracking-wide text-sm">KOLEKSI<span class="text-[#ed2553]">KOMIK</span></span>
+      </button>
+
+      <!-- Search Bar -->
+      <div class="flex-1 max-w-xl flex items-center">
+        <input
+          id="searchInput"
+          type="text"
+          placeholder="Cari judul, kode 6 digit (misal: 104829), atau tag..."
+          oninput="handleSearch()"
+          class="w-full h-9 px-3 bg-[#333333] text-white placeholder-zinc-400 text-sm rounded-l focus:outline-none focus:ring-1 focus:ring-[#ed2553]"
+        />
+        <button
+          onclick="handleSearch()"
+          class="h-9 px-4 bg-[#ed2553] hover:bg-[#d11b45] text-white rounded-r flex items-center justify-center transition"
+          title="Cari"
+        >
+          <i class="fa-solid fa-magnifying-glass text-sm"></i>
+        </button>
+      </div>
+
+      <!-- Desktop Menu -->
+      <nav class="hidden lg:flex items-center gap-5 text-sm font-medium text-zinc-200">
+        <button onclick="openRandomComic()" class="hover:text-[#ed2553] transition">Random</button>
+        <button onclick="switchView('tags')" id="navTagsDesktop" class="hover:text-[#ed2553] transition">Tags</button>
+        <button onclick="switchView('favorites')" id="navFavDesktop" class="hover:text-[#ed2553] transition flex items-center gap-1.5">
+          <i class="fa-solid fa-heart text-[#ed2553]"></i> Favorites
+        </button>
+        <button onclick="openComicModal()" class="bg-[#ed2553] hover:bg-[#d11b45] text-white px-3 py-1.5 rounded text-xs font-semibold flex items-center gap-1.5 transition">
+          <i class="fa-solid fa-plus"></i> Upload Komik
+        </button>
+        <div class="flex items-center gap-2 pl-2 border-l border-zinc-700">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span class="text-xs text-zinc-300 font-semibold">Admin</span>
+        </div>
+      </nav>
+
+      <!-- Mobile Hamburger -->
+      <button onclick="toggleMobileMenu()" class="lg:hidden w-9 h-9 bg-[#2b2b2b] hover:bg-[#383838] rounded flex items-center justify-center text-zinc-200">
+        <i id="mobileMenuIcon" class="fa-solid fa-bars"></i>
+      </button>
+    </div>
+
+    <!-- Mobile Dropdown Menu -->
+    <div id="mobileMenu" class="hidden lg:hidden bg-[#1a1a1a] border-b border-zinc-800 px-4 py-5 flex flex-col items-center gap-3 text-sm">
+      <button onclick="openRandomComic(); toggleMobileMenu();" class="w-full max-w-xs py-2 text-center text-zinc-200 hover:text-white font-medium">Random</button>
+      <button onclick="switchView('home'); toggleMobileMenu();" id="mobNavHome" class="w-full max-w-xs py-2.5 rounded text-center font-semibold bg-[#ed2553] text-white">Koleksi</button>
+      <button onclick="switchView('tags'); toggleMobileMenu();" id="mobNavTags" class="w-full max-w-xs py-2.5 rounded text-center font-medium text-zinc-200 hover:bg-zinc-800">Tags</button>
+      <button onclick="switchView('favorites'); toggleMobileMenu();" id="mobNavFav" class="w-full max-w-xs py-2.5 rounded text-center font-medium text-zinc-200 hover:bg-zinc-800 flex items-center justify-center gap-2">
+        <i class="fa-solid fa-heart text-[#ed2553]"></i> Favorites
+      </button>
+      <button onclick="openComicModal(); toggleMobileMenu();" class="w-full max-w-xs py-2.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold flex items-center justify-center gap-2">
+        <i class="fa-solid fa-cloud-arrow-up"></i> + Upload Komik Baru
+      </button>
+      <div class="pt-2 border-t border-zinc-800 w-full max-w-xs flex flex-col items-center gap-1 text-xs text-zinc-400">
+        <span class="text-emerald-400 font-semibold"><i class="fa-solid fa-shield-halved mr-1"></i> Admin Mode Aktif</span>
+        <span>Lokasi: Documents/koleksi-komik-pribadi</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN CONTENT -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-6">
+
+    <!-- VIEW: HOME / FAVORITES GALLERY -->
+    <section id="viewGallery">
+      <!-- Category & Filter Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3 border-b border-zinc-800">
+        <div class="flex items-center gap-2 flex-wrap">
+          <button onclick="setCategoryFilter('ALL')" data-cat="ALL" class="cat-btn px-3 py-1.5 rounded text-xs font-semibold bg-[#ed2553] text-white">Semua</button>
+          <button onclick="setCategoryFilter('Manga')" data-cat="Manga" class="cat-btn px-3 py-1.5 rounded text-xs font-semibold bg-[#242424] text-zinc-300 hover:bg-zinc-700">Manga</button>
+          <button onclick="setCategoryFilter('Manhwa')" data-cat="Manhwa" class="cat-btn px-3 py-1.5 rounded text-xs font-semibold bg-[#242424] text-zinc-300 hover:bg-zinc-700">Manhwa</button>
+          <button onclick="setCategoryFilter('Manhua')" data-cat="Manhua" class="cat-btn px-3 py-1.5 rounded text-xs font-semibold bg-[#242424] text-zinc-300 hover:bg-zinc-700">Manhua</button>
+        </div>
+        <div id="activeFilterBadge" class="hidden items-center gap-2 text-xs bg-[#262626] border border-zinc-700 px-3 py-1 rounded">
+          <span id="activeFilterText" class="text-zinc-200"></span>
+          <button onclick="clearTagFilter()" class="text-[#ed2553] hover:underline font-bold ml-1">Reset</button>
+        </div>
+        <div class="text-xs text-zinc-400">
+          Total: <span id="totalCount" class="text-white font-bold">0</span> judul
+        </div>
+      </div>
+
+      <!-- Grid Cards -->
+      <div id="comicGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4"></div>
+
+      <!-- Empty State -->
+      <div id="emptyState" class="hidden text-center py-16">
+        <i class="fa-solid fa-book-open text-4xl text-zinc-600 mb-3"></i>
+        <p class="text-zinc-400 text-sm">Tidak ada komik yang sesuai dengan pencarian atau filter.</p>
+      </div>
+    </section>
+
+    <!-- VIEW: TAGS (POPULAR & A-Z) -->
+    <section id="viewTags" class="hidden">
+      <div class="text-center mb-6">
+        <h1 class="text-2xl sm:text-3xl font-bold text-white mb-4">Tags</h1>
+        <div class="inline-flex rounded overflow-hidden border border-zinc-700">
+          <button id="btnTagPopular" onclick="setTagSort('popular')" class="px-4 py-1.5 text-xs sm:text-sm font-semibold bg-[#2b2b2b] text-white">Popular</button>
+          <button id="btnTagAZ" onclick="setTagSort('az')" class="px-4 py-1.5 text-xs sm:text-sm font-semibold bg-[#181818] text-zinc-400 hover:text-white">A-Z</button>
+        </div>
+      </div>
+
+      <!-- A-Z Alphabet Bar -->
+      <div id="alphabetBar" class="hidden flex-wrap justify-center gap-2 sm:gap-3 mb-6 text-xs sm:text-sm font-bold text-zinc-400"></div>
+
+      <!-- Tag Columns -->
+      <div id="tagsContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2"></div>
+    </section>
+
+  </main>
+
+  <!-- MODAL: DETAIL KOMIK -->
+  <div id="detailModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto">
+    <div class="bg-[#181818] border border-zinc-800 rounded-lg max-w-3xl w-full overflow-hidden my-auto">
+      <div class="flex justify-between items-center px-4 py-3 bg-[#1f1f1f] border-b border-zinc-800">
+        <div class="flex items-center gap-2">
+          <span class="text-xs text-zinc-400">Code:</span>
+          <button id="detailCodeBtn" onclick="copyCurrentCode()" class="bg-[#2b2b2b] hover:bg-[#383838] text-[#ed2553] font-mono font-bold text-xs px-2.5 py-1 rounded flex items-center gap-1.5" title="Klik untuk menyalin kode">
+            <span id="detailCode">#000000</span>
+            <i class="fa-regular fa-copy text-[11px]"></i>
+          </button>
+        </div>
+        <button onclick="closeDetailModal()" class="text-zinc-400 hover:text-white text-lg px-2">&times;</button>
+      </div>
+
+      <div class="p-4 sm:p-6 grid grid-cols-1 sm:grid-cols-3 gap-5">
+        <div>
+          <img id="detailCover" src="" alt="Cover" class="w-full aspect-[2/3] object-cover rounded border border-zinc-700 bg-zinc-900" />
+        </div>
+        <div class="sm:col-span-2 flex flex-col justify-between">
+          <div>
+            <span id="detailCategory" class="inline-block text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#ed2553]/20 text-[#ed2553] mb-2">Manga</span>
+            <h2 id="detailTitle" class="text-lg sm:text-xl font-bold text-white mb-2 leading-snug"></h2>
+            <p id="detailSynopsis" class="text-xs sm:text-sm text-zinc-300 leading-relaxed mb-4"></p>
+
+            <div class="mb-4">
+              <div class="text-xs font-semibold text-zinc-400 mb-2">Tags:</div>
+              <div id="detailTags" class="flex flex-wrap gap-1.5"></div>
+            </div>
+          </div>
+
+          <div class="pt-4 border-t border-zinc-800 flex flex-wrap gap-2">
+            <button onclick="openReaderFromDetail()" class="flex-1 bg-[#ed2553] hover:bg-[#d11b45] text-white font-semibold text-xs sm:text-sm py-2.5 px-4 rounded flex items-center justify-center gap-2 transition">
+              <i class="fa-solid fa-book-open"></i> Baca Sekarang
+            </button>
+            <button id="detailFavBtn" onclick="toggleFavoriteFromDetail()" class="bg-[#262626] hover:bg-zinc-700 text-white text-xs sm:text-sm py-2.5 px-3.5 rounded transition">
+              <i class="fa-solid fa-heart"></i>
+            </button>
+            <button onclick="editFromDetail()" class="bg-amber-600/20 hover:bg-amber-600/30 text-amber-400 border border-amber-600/40 text-xs sm:text-sm py-2.5 px-3.5 rounded transition" title="Edit Komik">
+              <i class="fa-solid fa-pen-to-square"></i> Edit
+            </button>
+            <button onclick="deleteFromDetail()" class="bg-red-600/20 hover:bg-red-600/30 text-red-400 border border-red-600/40 text-xs sm:text-sm py-2.5 px-3.5 rounded transition" title="Hapus Komik">
+              <i class="fa-solid fa-trash"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ADMIN TAMBAH / EDIT KOMIK -->
+  <div id="comicFormModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto">
+    <div class="bg-[#181818] border border-zinc-800 rounded-lg max-w-2xl w-full overflow-hidden my-auto">
+      <div class="flex justify-between items-center px-4 py-3 bg-[#1f1f1f] border-b border-zinc-800">
+        <h3 id="formModalTitle" class="font-bold text-white text-sm sm:text-base">Tambah Komik Baru (Admin)</h3>
+        <button onclick="closeComicModal()" class="text-zinc-400 hover:text-white text-lg px-2">&times;</button>
+      </div>
+
+      <form id="comicForm" onsubmit="saveComic(event)" class="p-4 sm:p-5 space-y-4 text-xs sm:text-sm">
+        <input type="hidden" id="editId" />
+
+        <!-- Auto-detect File Dropzone -->
+        <div class="p-3 rounded border border-dashed border-zinc-600 bg-[#121212]">
+          <label class="block text-zinc-300 font-semibold mb-1">
+            <i class="fa-solid fa-wand-magic-sparkles text-[#ed2553] mr-1"></i> Upload File Komik (.cbz / .zip / Gambar Halaman) - Isi Otomatis
+          </label>
+          <input type="file" id="comicFileInput" accept=".cbz,.zip,image/*" multiple onchange="handleComicFileUpload(event)" class="block w-full text-xs text-zinc-400 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-[#ed2553] file:text-white hover:file:bg-[#d11b45]" />
+          <p id="uploadStatus" class="text-[11px] text-zinc-400 mt-1">Nama file akan otomatis mengisi Judul, Kategori, Tag, serta mengekstrak halaman baca.</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-zinc-400 mb-1">Kode 6 Digit</label>
+            <div class="flex">
+              <input type="text" id="fieldCode" maxlength="6" pattern="\d{6}" required class="w-full px-3 py-2 bg-[#262626] border border-zinc-700 rounded-l text-white font-mono" />
+              <button type="button" onclick="generateRandomCodeField()" class="px-2.5 bg-zinc-700 hover:bg-zinc-600 rounded-r text-zinc-200" title="Acak Kode">
+                <i class="fa-solid fa-dice"></i>
+              </button>
+            </div>
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-zinc-400 mb-1">Judul Komik *</label>
+            <input type="text" id="fieldTitle" required placeholder="Masukkan judul komik..." class="w-full px-3 py-2 bg-[#262626] border border-zinc-700 rounded text-white" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-zinc-400 mb-1">Kategori</label>
+            <select id="fieldCategory" class="w-full px-3 py-2 bg-[#262626] border border-zinc-700 rounded text-white">
+              <option value="Manga">Manga (Jepang - RTL)</option>
+              <option value="Manhwa">Manhwa (Korea - Webtoon)</option>
+              <option value="Manhua">Manhua (China - Webtoon)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-zinc-400 mb-1">Cover Gambar (Upload / URL)</label>
+            <input type="file" id="coverFileInput" accept="image/*" onchange="handleCoverUpload(event)" class="block w-full text-xs text-zinc-400 file:mr-2 file:py-1.5 file:px-2.5 file:rounded file:border-0 file:bg-zinc-700 file:text-white" />
+          </div>
+        </div>
+
+        <!-- ONE-CLICK TAG / GENRE SELECTOR + TAMBAHKAN GENRE -->
+        <div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+            <label class="text-zinc-400">
+              Pilih Tags / Genre <span class="text-zinc-500">(klik untuk memilih/batal)</span>
+            </label>
+            <!-- Tombol & Input Inline "tambahkan genre" di bagian sampingnya -->
+            <div id="addGenreWrapper" class="flex items-center gap-1.5">
+              <button
+                type="button"
+                id="btnShowAddGenre"
+                onclick="toggleAddGenreInput(true)"
+                class="px-2.5 py-1 rounded bg-[#262626] hover:bg-[#333333] border border-zinc-700 text-xs text-[#ed2553] font-semibold flex items-center gap-1 transition"
+              >
+                <i class="fa-solid fa-plus text-[10px]"></i> tambahkan genre
+              </button>
+              <div id="inlineAddGenreBox" class="hidden items-center gap-1">
+                <input
+                  type="text"
+                  id="newGenreInput"
+                  placeholder="Nama genre baru..."
+                  onkeydown="if(event.key==='Enter'){event.preventDefault(); confirmAddNewGenre();}"
+                  class="px-2.5 py-1 bg-[#262626] border border-zinc-600 rounded text-xs text-white focus:outline-none focus:border-[#ed2553] w-36 sm:w-44"
+                />
+                <button
+                  type="button"
+                  onclick="confirmAddNewGenre()"
+                  class="px-2.5 py-1 rounded bg-[#ed2553] hover:bg-[#d11b45] text-white text-xs font-semibold"
+                >
+                  Tambah
+                </button>
+                <button
+                  type="button"
+                  onclick="toggleAddGenreInput(false)"
+                  class="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-400 text-xs"
+                  title="Batal"
+                >
+                  &times;
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Daftar Chip Tag Sekali Klik -->
+          <div id="tagSelectorPool" class="p-2.5 bg-[#121212] border border-zinc-700/80 rounded max-h-36 overflow-y-auto flex flex-wrap gap-1.5"></div>
+          <div class="mt-1 text-[11px] text-zinc-400">
+            Terpilih: <span id="selectedTagsCount" class="text-white font-semibold">0</span> genre
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-zinc-400 mb-1">Sinopsis</label>
+          <textarea id="fieldSynopsis" rows="3" placeholder="Tulis ringkasan cerita..." class="w-full px-3 py-2 bg-[#262626] border border-zinc-700 rounded text-white"></textarea>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-zinc-800">
+          <button type="button" onclick="closeComicModal()" class="px-4 py-2 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded bg-[#ed2553] hover:bg-[#d11b45] text-white font-semibold">Simpan Komik</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: COMIC READER -->
+  <div id="readerModal" class="hidden fixed inset-0 z-50 bg-[#080808] flex flex-col">
+    <div class="h-12 bg-[#1a1a1a] border-b border-zinc-800 px-3 sm:px-6 flex items-center justify-between">
+      <div class="flex items-center gap-3 min-w-0">
+        <button onclick="closeReader()" class="text-zinc-300 hover:text-white text-sm flex items-center gap-1.5">
+          <i class="fa-solid fa-arrow-left"></i> Kembali
+        </button>
+        <span id="readerTitle" class="text-xs sm:text-sm font-semibold text-white truncate"></span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="readerModeBtn" onclick="toggleReaderMode()" class="px-2.5 py-1 rounded bg-[#2b2b2b] text-xs text-zinc-200 hover:bg-zinc-700">
+          Mode: Webtoon
+        </button>
+        <span id="readerPageInfo" class="text-xs text-zinc-400 font-mono">1 / 1</span>
+      </div>
+    </div>
+
+    <div id="readerViewport" class="flex-1 overflow-y-auto flex flex-col items-center p-2 sm:p-4 select-none"></div>
+
+    <div id="readerFooterNav" class="hidden h-12 bg-[#1a1a1a] border-t border-zinc-800 px-4 flex items-center justify-center gap-6">
+      <button onclick="nextPageRTL()" class="px-4 py-1.5 bg-[#2b2b2b] hover:bg-[#ed2553] text-white rounded text-xs font-semibold">
+        <i class="fa-solid fa-chevron-left mr-1"></i> Halaman Berikutnya (RTL)
+      </button>
+      <button onclick="prevPageRTL()" class="px-4 py-1.5 bg-[#2b2b2b] hover:bg-zinc-700 text-white rounded text-xs font-semibold">
+        Sebelumnya <i class="fa-solid fa-chevron-right ml-1"></i>
+      </button>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_GENRES = [
+      'action', 'adventure', 'comedy', 'cooking', 'drama', 'dungeon',
+      'fantasy', 'fluff', 'full color', 'future plans', 'happy story',
+      'historical', 'horror', 'isekai', 'long strip', 'magic',
+      'married', 'martial arts', 'murim', 'mutual respect', 'mystery',
+      'overpowered mc', 'psychological', 'pure love', 'regression',
+      'reincarnation', 'romance', 'school life', 'sci-fi', 'slice of life',
+      'supernatural', 'sweet', 'system', 'thriller', 'true love',
+      'vanilla', 'wholesome'
+    ];
+
+    const SAMPLE_COMICS = [
+      {
+        id: '1',
+        code: '104829',
+        title: 'Bunga Musim Semi di Sudut Perpustakaan',
+        category: 'Manga',
+        synopsis: 'Pertemuan tak terduga antara penjaga perpustakaan sekolah dan siswi pendiam yang selalu meminjam buku puisi klasik setiap sore.',
+        tags: ['vanilla', 'pure love', 'true love', 'school life', 'wholesome', 'happy story', 'romance', 'slice of life'],
+        cover: 'https://placehold.co/400x600/1f1f1f/ed2553?text=Manga+%23104829',
+        pages: [
+          'https://placehold.co/800x1200/181818/e5e5e5?text=Halaman+1+-+Bunga+Musim+Semi',
+          'https://placehold.co/800x1200/202020/e5e5e5?text=Halaman+2+-+Dialog+Perpustakaan',
+          'https://placehold.co/800x1200/181818/ed2553?text=Halaman+3+-+Akhir+Chapter+1'
+        ],
+        isFavorite: true
+      },
+      {
+        id: '2',
+        code: '284910',
+        title: 'Return of the Frost Sovereign',
+        category: 'Manhwa',
+        synopsis: 'Setelah terjebak seratus tahun di labirin es abadi, seorang pendekar kembali ke era modern untuk melindungi keluarganya.',
+        tags: ['action', 'fantasy', 'regression', 'overpowered mc', 'full color', 'long strip', 'dungeon', 'martial arts'],
+        cover: 'https://placehold.co/400x600/1a2234/38bdf8?text=Manhwa+%23284910',
+        pages: [
+          'https://placehold.co/800x1400/111827/38bdf8?text=Webtoon+Strip+1',
+          'https://placehold.co/800x1400/1e293b/e5e5e5?text=Webtoon+Strip+2'
+        ],
+        isFavorite: false
+      },
+      {
+        id: '3',
+        code: '391045',
+        title: 'Catatan Harian Kafe Senja',
+        category: 'Manhua',
+        synopsis: 'Kisah hangat pasangan yang baru menikah dan merintis kedai kopi kecil sambil merencanakan masa depan bersama.',
+        tags: ['married', 'vanilla', 'sweet', 'fluff', 'mutual respect', 'future plans', 'full color', 'cooking', 'happy story'],
+        cover: 'https://placehold.co/400x600/291d1e/f59e0b?text=Manhua+%23391045',
+        pages: [
+          'https://placehold.co/800x1300/1c1917/fbbf24?text=Chapter+1+-+Kedai+Kopi'
+        ],
+        isFavorite: true
+      }
+    ];
+
+    let comics = JSON.parse(localStorage.getItem('koleksi_komik_v1')) || SAMPLE_COMICS;
+    let customGenres = JSON.parse(localStorage.getItem('koleksi_komik_genres_v1')) || [];
+    let selectedFormTags = new Set();
+
+    let currentView = 'home';
+    let currentCategory = 'ALL';
+    let activeTag = null;
+    let tagSortMode = 'popular';
+    let selectedLetter = 'ALL';
+    let activeDetailId = null;
+    let uploadedCoverData = '';
+    let uploadedPagesData = [];
+    let readerPages = [];
+    let readerMode = 'webtoon';
+    let currentPageIdx = 0;
+
+    function saveToStorage() {
+      localStorage.setItem('koleksi_komik_v1', JSON.stringify(comics));
+      localStorage.setItem('koleksi_komik_genres_v1', JSON.stringify(customGenres));
+    }
+
+    function getAllAvailableGenres() {
+      const set = new Set([...DEFAULT_GENRES, ...customGenres]);
+      comics.forEach(c => c.tags.forEach(t => set.add(t.trim().toLowerCase())));
+      return Array.from(set).filter(Boolean).sort((a, b) => a.localeCompare(b));
+    }
+
+    function renderTagSelectorPool() {
+      const pool = document.getElementById('tagSelectorPool');
+      const genres = getAllAvailableGenres();
+      document.getElementById('selectedTagsCount').textContent = selectedFormTags.size;
+
+      pool.innerHTML = genres.map(g => {
+        const isSelected = selectedFormTags.has(g);
+        return `
+          <button
+            type="button"
+            onclick="toggleFormTag('${g.replace(/'/g, "\'")}')"
+            class="px-2.5 py-1 rounded text-xs font-medium transition border flex items-center gap-1.5 ${
+              isSelected
+                ? 'bg-[#ed2553] text-white border-[#ed2553] shadow-sm'
+                : 'bg-[#242424] hover:bg-[#323232] text-zinc-300 border-zinc-700/80'
+            }"
+          >
+            ${isSelected ? '<i class="fa-solid fa-check text-[10px]"></i>' : ''}
+            <span>${g}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function toggleFormTag(tag) {
+      const clean = tag.trim().toLowerCase();
+      if (selectedFormTags.has(clean)) {
+        selectedFormTags.delete(clean);
+      } else {
+        selectedFormTags.add(clean);
+      }
+      renderTagSelectorPool();
+    }
+
+    function toggleAddGenreInput(show) {
+      const btn = document.getElementById('btnShowAddGenre');
+      const box = document.getElementById('inlineAddGenreBox');
+      const input = document.getElementById('newGenreInput');
+      if (show) {
+        btn.classList.add('hidden');
+        box.classList.remove('hidden');
+        box.classList.add('flex');
+        input.value = '';
+        input.focus();
+      } else {
+        box.classList.add('hidden');
+        box.classList.remove('flex');
+        btn.classList.remove('hidden');
+      }
+    }
+
+    function confirmAddNewGenre() {
+      const input = document.getElementById('newGenreInput');
+      const val = input.value.trim().toLowerCase();
+      if (!val) return;
+      if (!customGenres.includes(val) && !DEFAULT_GENRES.includes(val)) {
+        customGenres.push(val);
+      }
+      selectedFormTags.add(val);
+      saveToStorage();
+      toggleAddGenreInput(false);
+      renderTagSelectorPool();
+    }
+
+    function generateSixDigitCode() {
+      let code;
+      do {
+        code = Math.floor(100000 + Math.random() * 900000).toString();
+      } while (comics.some(c => c.code === code));
+      return code;
+    }
+
+    function renderComics() {
+      const grid = document.getElementById('comicGrid');
+      const empty = document.getElementById('emptyState');
+      const query = document.getElementById('searchInput').value.trim().toLowerCase();
+
+      let filtered = comics.filter(c => {
+        if (currentView === 'favorites' && !c.isFavorite) return false;
+        if (currentCategory !== 'ALL' && c.category !== currentCategory) return false;
+        if (activeTag && !c.tags.map(t => t.toLowerCase()).includes(activeTag.toLowerCase())) return false;
+        if (query) {
+          const matchCode = c.code.includes(query.replace('#', ''));
+          const matchTitle = c.title.toLowerCase().includes(query);
+          const matchTag = c.tags.some(t => t.toLowerCase().includes(query));
+          return matchCode || matchTitle || matchTag;
+        }
+        return true;
+      });
+
+      document.getElementById('totalCount').textContent = filtered.length;
+
+      if (filtered.length === 0) {
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+
+      empty.classList.add('hidden');
+      grid.innerHTML = filtered.map(c => `
+        <div onclick="openDetail('${c.id}')" class="group bg-[#181818] border border-zinc-800 hover:border-[#ed2553] rounded overflow-hidden cursor-pointer flex flex-col transition">
+          <div class="relative aspect-[2/3] bg-zinc-900 overflow-hidden">
+            <img src="${c.cover}" alt="${c.title}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
+            <span class="absolute top-2 left-2 bg-black/80 text-[#ed2553] font-mono text-[11px] font-bold px-2 py-0.5 rounded border border-zinc-700">#${c.code}</span>
+            <span class="absolute top-2 right-2 bg-[#ed2553] text-white text-[10px] font-bold px-1.5 py-0.5 rounded uppercase">${c.category}</span>
+            ${c.isFavorite ? '<span class="absolute bottom-2 right-2 text-[#ed2553] bg-black/75 w-6 h-6 rounded-full flex items-center justify-center text-xs"><i class="fa-solid fa-heart"></i></span>' : ''}
+          </div>
+          <div class="p-2.5 flex-1 flex flex-col justify-between">
+            <h3 class="text-xs sm:text-sm font-semibold text-zinc-100 group-hover:text-[#ed2553] line-clamp-2 leading-snug mb-1.5">${c.title}</h3>
+            <div class="flex flex-wrap gap-1">
+              ${c.tags.slice(0, 3).map(t => `<span class="text-[10px] bg-[#262626] text-zinc-400 px-1.5 py-0.5 rounded">${t}</span>`).join('')}
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderTagsView() {
+      const tagCounts = {};
+      comics.forEach(c => {
+        c.tags.forEach(t => {
+          const clean = t.trim().toLowerCase();
+          if (clean) tagCounts[clean] = (tagCounts[clean] || 0) + 1;
+        });
+      });
+
+      let entries = Object.entries(tagCounts);
+      const alphaBar = document.getElementById('alphabetBar');
+
+      if (tagSortMode === 'popular') {
+        alphaBar.classList.add('hidden');
+        entries.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+      } else {
+        alphaBar.classList.remove('hidden');
+        alphaBar.classList.add('flex');
+        const letters = ['ALL', '#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
+        alphaBar.innerHTML = letters.map(l => `
+          <button onclick="filterAlphabet('${l}')" class="px-1.5 py-0.5 rounded ${selectedLetter === l ? 'text-white bg-[#ed2553]' : 'hover:text-white'}">${l === 'ALL' ? 'Semua' : l}</button>
+        `).join('');
+
+        entries.sort((a, b) => a[0].localeCompare(b[0]));
+        if (selectedLetter !== 'ALL') {
+          entries = entries.filter(([name]) => {
+            const first = name.charAt(0).toUpperCase();
+            if (selectedLetter === '#') return !/[A-Z]/.test(first);
+            return first === selectedLetter;
+          });
+        }
+      }
+
+      const container = document.getElementById('tagsContainer');
+      container.innerHTML = entries.map(([name, count]) => `
+        <button onclick="selectTagFilter('${name}')" class="flex items-center justify-between bg-[#242424] hover:bg-[#303030] border border-zinc-800 rounded overflow-hidden text-left transition">
+          <span class="px-3 py-1.5 text-xs sm:text-sm text-zinc-200 font-medium truncate">${name}</span>
+          <span class="px-2.5 py-1.5 bg-[#1b1b1b] text-zinc-400 text-xs font-mono shrink-0 border-l border-zinc-800">${count}</span>
+        </button>
+      `).join('');
+    }
+
+    function switchView(view) {
+      currentView = view;
+      const gallery = document.getElementById('viewGallery');
+      const tags = document.getElementById('viewTags');
+      if (view === 'tags') {
+        gallery.classList.add('hidden');
+        tags.classList.remove('hidden');
+        renderTagsView();
+      } else {
+        tags.classList.add('hidden');
+        gallery.classList.remove('hidden');
+        renderComics();
+      }
+    }
+
+    function setCategoryFilter(cat) {
+      currentCategory = cat;
+      document.querySelectorAll('.cat-btn').forEach(btn => {
+        if (btn.dataset.cat === cat) {
+          btn.className = 'cat-btn px-3 py-1.5 rounded text-xs font-semibold bg-[#ed2553] text-white';
+        } else {
+          btn.className = 'cat-btn px-3 py-1.5 rounded text-xs font-semibold bg-[#242424] text-zinc-300 hover:bg-zinc-700';
+        }
+      });
+      renderComics();
+    }
+
+    function selectTagFilter(tag) {
+      activeTag = tag;
+      const badge = document.getElementById('activeFilterBadge');
+      badge.classList.remove('hidden');
+      badge.classList.add('flex');
+      document.getElementById('activeFilterText').textContent = `Tag: ${tag}`;
+      switchView('home');
+    }
+
+    function clearTagFilter() {
+      activeTag = null;
+      document.getElementById('activeFilterBadge').classList.add('hidden');
+      renderComics();
+    }
+
+    function setTagSort(mode) {
+      tagSortMode = mode;
+      document.getElementById('btnTagPopular').className = mode === 'popular'
+        ? 'px-4 py-1.5 text-xs sm:text-sm font-semibold bg-[#2b2b2b] text-white'
+        : 'px-4 py-1.5 text-xs sm:text-sm font-semibold bg-[#181818] text-zinc-400 hover:text-white';
+      document.getElementById('btnTagAZ').className = mode === 'az'
+        ? 'px-4 py-1.5 text-xs sm:text-sm font-semibold bg-[#2b2b2b] text-white'
+        : 'px-4 py-1.5 text-xs sm:text-sm font-semibold bg-[#181818] text-zinc-400 hover:text-white';
+      renderTagsView();
+    }
+
+    function filterAlphabet(letter) {
+      selectedLetter = letter;
+      renderTagsView();
+    }
+
+    function handleSearch() {
+      const q = document.getElementById('searchInput').value.trim();
+      if (/^#?\d{6}$/.test(q)) {
+        const cleanCode = q.replace('#', '');
+        const exact = comics.find(c => c.code === cleanCode);
+        if (exact) {
+          openDetail(exact.id);
+          return;
+        }
+      }
+      if (currentView === 'tags') switchView('home');
+      else renderComics();
+    }
+
+    function openRandomComic() {
+      if (comics.length === 0) return;
+      const rand = comics[Math.floor(Math.random() * comics.length)];
+      openDetail(rand.id);
+    }
+
+    function toggleMobileMenu() {
+      document.getElementById('mobileMenu').classList.toggle('hidden');
+    }
+
+    function openDetail(id) {
+      const c = comics.find(x => x.id === id);
+      if (!c) return;
+      activeDetailId = id;
+      document.getElementById('detailCode').textContent = `#${c.code}`;
+      document.getElementById('detailCover').src = c.cover;
+      document.getElementById('detailCategory').textContent = c.category;
+      document.getElementById('detailTitle').textContent = c.title;
+      document.getElementById('detailSynopsis').textContent = c.synopsis || 'Belum ada sinopsis.';
+      document.getElementById('detailTags').innerHTML = c.tags.map(t => `
+        <button onclick="closeDetailModal(); selectTagFilter('${t}');" class="px-2 py-0.5 rounded bg-[#262626] hover:bg-[#ed2553] text-zinc-200 hover:text-white text-xs transition">${t}</button>
+      `).join('');
+      document.getElementById('detailFavBtn').className = c.isFavorite
+        ? 'bg-[#ed2553] text-white text-xs sm:text-sm py-2.5 px-3.5 rounded transition'
+        : 'bg-[#262626] hover:bg-zinc-700 text-zinc-300 text-xs sm:text-sm py-2.5 px-3.5 rounded transition';
+      document.getElementById('detailModal').classList.remove('hidden');
+    }
+
+    function closeDetailModal() {
+      document.getElementById('detailModal').classList.add('hidden');
+    }
+
+    function copyCurrentCode() {
+      const code = document.getElementById('detailCode').textContent.replace('#', '');
+      navigator.clipboard?.writeText(code);
+      alert(`Kode ${code} berhasil disalin!`);
+    }
+
+    function toggleFavoriteFromDetail() {
+      const c = comics.find(x => x.id === activeDetailId);
+      if (!c) return;
+      c.isFavorite = !c.isFavorite;
+      saveToStorage();
+      openDetail(c.id);
+      renderComics();
+    }
+
+    function openComicModal(editComic = null) {
+      uploadedCoverData = '';
+      uploadedPagesData = [];
+      selectedFormTags = new Set();
+      toggleAddGenreInput(false);
+      document.getElementById('comicForm').reset();
+      document.getElementById('uploadStatus').textContent = 'Nama file akan otomatis mengisi Judul, Kategori, Tag, serta mengekstrak halaman baca.';
+
+      if (editComic) {
+        document.getElementById('formModalTitle').textContent = 'Edit Komik (Admin)';
+        document.getElementById('editId').value = editComic.id;
+        document.getElementById('fieldCode').value = editComic.code;
+        document.getElementById('fieldTitle').value = editComic.title;
+        document.getElementById('fieldCategory').value = editComic.category;
+        editComic.tags.forEach(t => selectedFormTags.add(t.trim().toLowerCase()));
+        document.getElementById('fieldSynopsis').value = editComic.synopsis;
+        uploadedCoverData = editComic.cover;
+        uploadedPagesData = editComic.pages || [];
+      } else {
+        document.getElementById('formModalTitle').textContent = 'Tambah Komik Baru (Admin)';
+        document.getElementById('editId').value = '';
+        document.getElementById('fieldCode').value = generateSixDigitCode();
+      }
+
+      renderTagSelectorPool();
+      document.getElementById('comicFormModal').classList.remove('hidden');
+    }
+
+    function closeComicModal() {
+      document.getElementById('comicFormModal').classList.add('hidden');
+    }
+
+    function generateRandomCodeField() {
+      document.getElementById('fieldCode').value = generateSixDigitCode();
+    }
+
+    function handleCoverUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => { uploadedCoverData = reader.result; };
+      reader.readAsDataURL(file);
+    }
+
+    async function handleComicFileUpload(e) {
+      const files = Array.from(e.target.files);
+      if (!files.length) return;
+      const status = document.getElementById('uploadStatus');
+      const firstFile = files[0];
+
+      const rawName = firstFile.name.replace(/\.(cbz|zip|jpg|jpeg|png|webp)$/i, '');
+      const tagMatches = [...rawName.matchAll(/\[([^\]]+)\]/g)].map(m => m[1].trim().toLowerCase());
+      const cleanTitle = rawName.replace(/\[[^\]]+\]/g, '').replace(/[_-]+/g, ' ').trim();
+
+      if (cleanTitle && !document.getElementById('fieldTitle').value) {
+        document.getElementById('fieldTitle').value = cleanTitle;
+      }
+      if (/manhwa|webtoon/i.test(rawName)) document.getElementById('fieldCategory').value = 'Manhwa';
+      else if (/manhua/i.test(rawName)) document.getElementById('fieldCategory').value = 'Manhua';
+
+      if (tagMatches.length) {
+        tagMatches.forEach(t => {
+          if (!customGenres.includes(t) && !DEFAULT_GENRES.includes(t)) {
+            customGenres.push(t);
+          }
+          selectedFormTags.add(t);
+        });
+        saveToStorage();
+        renderTagSelectorPool();
+      }
+
+      if (/\.(cbz|zip)$/i.test(firstFile.name) && window.JSZip) {
+        status.textContent = 'Mengekstrak halaman dari arsip CBZ/ZIP...';
+        try {
+          const zip = await JSZip.loadAsync(firstFile);
+          const imgEntries = Object.values(zip.files)
+            .filter(f => !f.dir && /\.(jpe?g|png|webp)$/i.test(f.name))
+            .sort((a, b) => a.name.localeCompare(b.name));
+          const urls = [];
+          for (const entry of imgEntries.slice(0, 30)) {
+            const blob = await entry.async('blob');
+            urls.push(URL.createObjectURL(blob));
+          }
+          if (urls.length) {
+            uploadedPagesData = urls;
+            if (!uploadedCoverData) uploadedCoverData = urls[0];
+            status.textContent = `Berhasil mengekstrak ${urls.length} halaman komik.`;
+          }
+        } catch (err) {
+          status.textContent = 'Gagal membaca arsip ZIP/CBZ.';
+        }
+      } else {
+        const imgs = files.filter(f => f.type.startsWith('image/'));
+        if (imgs.length) {
+          uploadedPagesData = imgs.map(f => URL.createObjectURL(f));
+          if (!uploadedCoverData) uploadedCoverData = uploadedPagesData[0];
+          status.textContent = `${imgs.length} gambar halaman siap digunakan.`;
+        }
+      }
+    }
+
+    function saveComic(e) {
+      e.preventDefault();
+      const id = document.getElementById('editId').value;
+      const code = document.getElementById('fieldCode').value.trim();
+      const title = document.getElementById('fieldTitle').value.trim();
+      const category = document.getElementById('fieldCategory').value;
+      const tags = Array.from(selectedFormTags);
+      const synopsis = document.getElementById('fieldSynopsis').value.trim();
+
+      if (id) {
+        const idx = comics.findIndex(c => c.id === id);
+        if (idx !== -1) {
+          comics[idx] = {
+            ...comics[idx],
+            code,
+            title,
+            category,
+            tags: tags.length ? tags : ['general'],
+            synopsis,
+            cover: uploadedCoverData || comics[idx].cover,
+            pages: uploadedPagesData.length ? uploadedPagesData : comics[idx].pages
+          };
+        }
+      } else {
+        comics.unshift({
+          id: Date.now().toString(),
+          code,
+          title,
+          category,
+          tags: tags.length ? tags : ['general'],
+          synopsis,
+          cover: uploadedCoverData || `https://placehold.co/400x600/1f1f1f/ed2553?text=${encodeURIComponent(category + ' #' + code)}`,
+          pages: uploadedPagesData.length ? uploadedPagesData : [`https://placehold.co/800x1200/181818/e5e5e5?text=${encodeURIComponent(title)}`],
+          isFavorite: false
+        });
+      }
+
+      saveToStorage();
+      closeComicModal();
+      renderComics();
+    }
+
+    function editFromDetail() {
+      const c = comics.find(x => x.id === activeDetailId);
+      if (!c) return;
+      closeDetailModal();
+      openComicModal(c);
+    }
+
+    function deleteFromDetail() {
+      if (!confirm('Hapus komik ini dari koleksi?')) return;
+      comics = comics.filter(x => x.id !== activeDetailId);
+      saveToStorage();
+      closeDetailModal();
+      renderComics();
+    }
+
+    function openReaderFromDetail() {
+      const c = comics.find(x => x.id === activeDetailId);
+      if (!c) return;
+      closeDetailModal();
+      readerPages = c.pages && c.pages.length ? c.pages : [c.cover];
+      readerMode = c.category === 'Manga' ? 'rtl' : 'webtoon';
+      currentPageIdx = 0;
+      document.getElementById('readerTitle').textContent = `[#${c.code}] ${c.title}`;
+      document.getElementById('readerModal').classList.remove('hidden');
+      renderReader();
+    }
+
+    function renderReader() {
+      const viewport = document.getElementById('readerViewport');
+      const footer = document.getElementById('readerFooterNav');
+      const modeBtn = document.getElementById('readerModeBtn');
+      const info = document.getElementById('readerPageInfo');
+
+      if (readerMode === 'webtoon') {
+        modeBtn.textContent = 'Mode: Webtoon (Scroll)';
+        footer.classList.add('hidden');
+        info.textContent = `${readerPages.length} Halaman`;
+        viewport.innerHTML = readerPages.map(src => `<img src="${src}" class="max-w-2xl w-full block" />`).join('');
+      } else {
+        modeBtn.textContent = 'Mode: Manga (RTL)';
+        footer.classList.remove('hidden');
+        info.textContent = `${currentPageIdx + 1} / ${readerPages.length}`;
+        viewport.innerHTML = `<img src="${readerPages[currentPageIdx]}" onclick="nextPageRTL()" class="max-h-[82vh] w-auto object-contain cursor-pointer" />`;
+      }
+    }
+
+    function toggleReaderMode() {
+      readerMode = readerMode === 'webtoon' ? 'rtl' : 'webtoon';
+      renderReader();
+    }
+
+    function nextPageRTL() {
+      if (currentPageIdx < readerPages.length - 1) {
+        currentPageIdx++;
+        renderReader();
+      }
+    }
+
+    function prevPageRTL() {
+      if (currentPageIdx > 0) {
+        currentPageIdx--;
+        renderReader();
+      }
+    }
+
+    function closeReader() {
+      document.getElementById('readerModal').classList.add('hidden');
+    }
+
+    renderComics();
+  </script>
+</body>
+</html>
