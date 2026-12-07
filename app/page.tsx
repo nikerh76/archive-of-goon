@@ -9,6 +9,7 @@ interface ComicItem {
   title: string;
   category: "Manga" | "Manhwa" | "Manhua";
   synopsis: string;
+  authors?: string[];
   tags: string[];
   coverUrl: string;
   comicFileUrl?: string;
@@ -26,6 +27,8 @@ const DEFAULT_GENRES = [
   "vanilla", "wholesome"
 ];
 
+const DEFAULT_AUTHORS = ["unknown"];
+
 export default function HomePage() {
   const [comics, setComics] = useState<ComicItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -39,34 +42,45 @@ export default function HomePage() {
   const [loginError, setLoginError] = useState("");
   const [verifyingLogin, setVerifyingLogin] = useState(false);
 
-  // Reader local favorites (agar setiap pembaca punya daftar favorit masing-masing)
+  // Reader local favorites
   const [localFavIds, setLocalFavIds] = useState<string[]>([]);
 
-  const [view, setView] = useState<"home" | "favorites" | "tags">("home");
+  // Navigation & Filters
+  const [view, setView] = useState<"home" | "favorites" | "tags" | "authors">("home");
   const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
   const [activeTag, setActiveTag] = useState<string | null>(null);
+  const [activeAuthor, setActiveAuthor] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Tags view state
+  // Tags & Authors directory sort state
   const [tagSort, setTagSort] = useState<"popular" | "az">("popular");
   const [selectedLetter, setSelectedLetter] = useState<string>("ALL");
+  const [authorSort, setAuthorSort] = useState<"popular" | "az">("popular");
+  const [selectedAuthorLetter, setSelectedAuthorLetter] = useState<string>("ALL");
 
   // Modals
   const [detailComic, setDetailComic] = useState<ComicItem | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingComic, setEditingComic] = useState<ComicItem | null>(null);
 
-  // Form fields & Genre management
+  // Form fields, Genre & Author management
   const [code, setCode] = useState("");
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<"Manga" | "Manhwa" | "Manhua">("Manga");
   const [synopsis, setSynopsis] = useState("");
+
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [customGenres, setCustomGenres] = useState<string[]>([]);
   const [hiddenGenres, setHiddenGenres] = useState<string[]>([]);
   const [showAddGenre, setShowAddGenre] = useState(false);
   const [newGenreName, setNewGenreName] = useState("");
+
+  const [selectedAuthors, setSelectedAuthors] = useState<string[]>([]);
+  const [customAuthors, setCustomAuthors] = useState<string[]>([]);
+  const [hiddenAuthors, setHiddenAuthors] = useState<string[]>([]);
+  const [showAddAuthor, setShowAddAuthor] = useState(false);
+  const [newAuthorName, setNewAuthorName] = useState("");
 
   // File uploads
   const [coverBase64, setCoverBase64] = useState("");
@@ -98,37 +112,41 @@ export default function HomePage() {
   }
 
   useEffect(() => {
-  fetchComics();
+    fetchComics();
 
-  try {
-    const savedFavs = localStorage.getItem("aog_reader_favs");
-    if (savedFavs) setLocalFavIds(JSON.parse(savedFavs));
+    try {
+      const savedFavs = localStorage.getItem("aog_reader_favs");
+      if (savedFavs) setLocalFavIds(JSON.parse(savedFavs));
 
-    const savedCustom = localStorage.getItem("aog_custom_genres");
-    const savedHidden = localStorage.getItem("aog_hidden_genres");
-    if (savedCustom) setCustomGenres(JSON.parse(savedCustom));
-    if (savedHidden) setHiddenGenres(JSON.parse(savedHidden));
-  } catch {}
+      const savedCustom = localStorage.getItem("aog_custom_genres");
+      const savedHidden = localStorage.getItem("aog_hidden_genres");
+      if (savedCustom) setCustomGenres(JSON.parse(savedCustom));
+      if (savedHidden) setHiddenGenres(JSON.parse(savedHidden));
 
-  const isAdminUrl =
-    typeof window !== "undefined" && window.location.search.includes("admin=1");
+      const savedCustomAuthors = localStorage.getItem("aog_custom_authors");
+      const savedHiddenAuthors = localStorage.getItem("aog_hidden_authors");
+      if (savedCustomAuthors) setCustomAuthors(JSON.parse(savedCustomAuthors));
+      if (savedHiddenAuthors) setHiddenAuthors(JSON.parse(savedHiddenAuthors));
+    } catch {}
 
-  if (!isAdminUrl) {
-    // Paksa mode pembaca jika membuka URL publik tanpa ?admin=1
-    sessionStorage.removeItem("aog_admin_secret");
-    setAdminToken("");
-    setIsAdmin(false);
-    return;
-  }
+    const isAdminUrl =
+      typeof window !== "undefined" && window.location.search.includes("admin=1");
 
-  const savedAdminSecret = sessionStorage.getItem("aog_admin_secret");
-  if (savedAdminSecret) {
-    setAdminToken(savedAdminSecret);
-    setIsAdmin(true);
-  } else {
-    setLoginModalOpen(true);
-  }
-}, []);
+    if (!isAdminUrl) {
+      sessionStorage.removeItem("aog_admin_secret");
+      setAdminToken("");
+      setIsAdmin(false);
+      return;
+    }
+
+    const savedAdminSecret = sessionStorage.getItem("aog_admin_secret");
+    if (savedAdminSecret) {
+      setAdminToken(savedAdminSecret);
+      setIsAdmin(true);
+    } else {
+      setLoginModalOpen(true);
+    }
+  }, []);
 
   async function handleAdminLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -193,21 +211,44 @@ export default function HomePage() {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [comics, customGenres, hiddenGenres]);
 
+  const allAuthors = useMemo(() => {
+    const hiddenSet = new Set(hiddenAuthors.map((h) => h.toLowerCase()));
+    const set = new Set<string>();
+    [...DEFAULT_AUTHORS, ...customAuthors].forEach((a) => {
+      const clean = a.toLowerCase();
+      if (!hiddenSet.has(clean)) set.add(clean);
+    });
+    comics.forEach((c) =>
+      c.authors?.forEach((a) => {
+        const clean = a.toLowerCase();
+        if (!hiddenSet.has(clean)) set.add(clean);
+      })
+    );
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [comics, customAuthors, hiddenAuthors]);
+
   const filteredComics = useMemo(() => {
     return comics.filter((c) => {
       if (view === "favorites" && !localFavIds.includes(c._id)) return false;
       if (categoryFilter !== "ALL" && c.category !== categoryFilter) return false;
       if (activeTag && !c.tags.map((t) => t.toLowerCase()).includes(activeTag.toLowerCase())) return false;
+      if (
+        activeAuthor &&
+        !(c.authors || []).map((a) => a.toLowerCase()).includes(activeAuthor.toLowerCase())
+      ) {
+        return false;
+      }
       if (searchQuery.trim()) {
         const q = searchQuery.trim().toLowerCase();
         const matchCode = c.code.includes(q.replace("#", ""));
         const matchTitle = c.title.toLowerCase().includes(q);
         const matchTag = c.tags.some((t) => t.toLowerCase().includes(q));
-        return matchCode || matchTitle || matchTag;
+        const matchAuthor = (c.authors || []).some((a) => a.toLowerCase().includes(q));
+        return matchCode || matchTitle || matchTag || matchAuthor;
       }
       return true;
     });
-  }, [comics, view, localFavIds, categoryFilter, activeTag, searchQuery]);
+  }, [comics, view, localFavIds, categoryFilter, activeTag, activeAuthor, searchQuery]);
 
   const tagStats = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -232,6 +273,29 @@ export default function HomePage() {
     return entries;
   }, [comics, tagSort, selectedLetter]);
 
+  const authorStats = useMemo(() => {
+    const counts: Record<string, number> = {};
+    comics.forEach((c) => {
+      (c.authors || []).forEach((a) => {
+        const clean = a.trim().toLowerCase();
+        if (clean) counts[clean] = (counts[clean] || 0) + 1;
+      });
+    });
+    let entries = Object.entries(counts);
+    if (authorSort === "popular") {
+      entries.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    } else {
+      entries.sort((a, b) => a[0].localeCompare(b[0]));
+      if (selectedAuthorLetter !== "ALL") {
+        entries = entries.filter(([name]) => {
+          const first = name.charAt(0).toUpperCase();
+          return selectedAuthorLetter === "#" ? !/[A-Z]/.test(first) : first === selectedAuthorLetter;
+        });
+      }
+    }
+    return entries;
+  }, [comics, authorSort, selectedAuthorLetter]);
+
   function generateCode() {
     let candidate = "";
     do {
@@ -248,10 +312,12 @@ export default function HomePage() {
     setCategory("Manga");
     setSynopsis("");
     setSelectedTags([]);
+    setSelectedAuthors([]);
     setCoverBase64("");
     setComicBase64("");
     setComicFileName("");
     setShowAddGenre(false);
+    setShowAddAuthor(false);
     setUploadNote("Upload .cbz/.zip untuk otomatis mengisi judul & genre.");
     setFormOpen(true);
   }
@@ -265,9 +331,11 @@ export default function HomePage() {
     setCategory(c.category);
     setSynopsis(c.synopsis);
     setSelectedTags(c.tags || []);
+    setSelectedAuthors(c.authors || []);
     setCoverBase64("");
     setComicBase64("");
     setShowAddGenre(false);
+    setShowAddAuthor(false);
     setFormOpen(true);
   }
 
@@ -305,6 +373,40 @@ export default function HomePage() {
     localStorage.setItem("aog_custom_genres", JSON.stringify(nextCustom));
   }
 
+  function toggleAuthorSelection(author: string) {
+    setSelectedAuthors((prev) =>
+      prev.includes(author) ? prev.filter((a) => a !== author) : [...prev, author]
+    );
+  }
+
+  function handleAddNewAuthor() {
+    const val = newAuthorName.trim().toLowerCase();
+    if (!val) return;
+    const nextHidden = hiddenAuthors.filter((h) => h !== val);
+    setHiddenAuthors(nextHidden);
+    localStorage.setItem("aog_hidden_authors", JSON.stringify(nextHidden));
+
+    if (!allAuthors.includes(val)) {
+      const nextCustom = Array.from(new Set([...customAuthors, val]));
+      setCustomAuthors(nextCustom);
+      localStorage.setItem("aog_custom_authors", JSON.stringify(nextCustom));
+    }
+    if (!selectedAuthors.includes(val)) setSelectedAuthors((prev) => [...prev, val]);
+    setNewAuthorName("");
+    setShowAddAuthor(false);
+  }
+
+  function handleRemoveAuthor(authorToRemove: string) {
+    const val = authorToRemove.toLowerCase();
+    const nextHidden = Array.from(new Set([...hiddenAuthors, val]));
+    const nextCustom = customAuthors.filter((a) => a !== val);
+    setHiddenAuthors(nextHidden);
+    setCustomAuthors(nextCustom);
+    setSelectedAuthors((prev) => prev.filter((a) => a !== val));
+    localStorage.setItem("aog_hidden_authors", JSON.stringify(nextHidden));
+    localStorage.setItem("aog_custom_authors", JSON.stringify(nextCustom));
+  }
+
   function fileToBase64(file: File): Promise<string> {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -333,10 +435,20 @@ export default function HomePage() {
     setUploadNote(`Memproses ${file.name}...`);
 
     const raw = file.name.replace(/\.(cbz|zip)$/i, "");
+    const authorMatch = raw.match(/^\(([^)]+)\)/);
     const tagMatches = [...raw.matchAll(/\[([^\]]+)\]/g)].map((m) => m[1].trim().toLowerCase());
-    const cleanTitle = raw.replace(/\[[^\]]+\]/g, "").replace(/[_-]+/g, " ").trim();
+    const cleanTitle = raw
+      .replace(/^\([^)]+\)/, "")
+      .replace(/\[[^\]]+\]/g, "")
+      .replace(/[_-]+/g, " ")
+      .trim();
 
     if (cleanTitle && !title) setTitle(cleanTitle);
+    if (authorMatch && authorMatch[1]) {
+      const detectedAuthor = authorMatch[1].trim().toLowerCase();
+      setCustomAuthors((prev) => Array.from(new Set([...prev, detectedAuthor])));
+      setSelectedAuthors((prev) => Array.from(new Set([...prev, detectedAuthor])));
+    }
     if (/manhwa|webtoon/i.test(raw)) setCategory("Manhwa");
     else if (/manhua/i.test(raw)) setCategory("Manhua");
 
@@ -355,6 +467,9 @@ export default function HomePage() {
     if (!isAdmin) return;
     setSaving(true);
     try {
+      const payloadAuthors = selectedAuthors.length ? selectedAuthors : ["unknown"];
+      const payloadTags = selectedTags.length ? selectedTags : ["general"];
+
       if (editingComic) {
         const res = await fetch(`/api/comics/${editingComic._id}`, {
           method: "PATCH",
@@ -367,11 +482,65 @@ export default function HomePage() {
             title,
             category,
             synopsis,
-            tags: selectedTags.length ? selectedTags : ["general"],
+            authors: payloadAuthors,
+            tags: payloadTags,
           }),
         });
-        if (!res.ok) throw new Error("Akses admin tidak valid.");
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error || "Gagal memperbarui komik.");
+        }
       } else {
+        const gasUrl = process.env.NEXT_PUBLIC_GAS_WEBAPP_URL;
+        let coverUrl = "";
+        let coverDriveId = "";
+        let comicFileUrl = "";
+        let comicDriveId = "";
+
+        // 1. Upload Cover langsung ke Google Drive (Bypass Vercel 4.5MB limit)
+        if (coverBase64) {
+          if (!gasUrl) throw new Error("NEXT_PUBLIC_GAS_WEBAPP_URL belum diatur.");
+          setUploadNote("Mengunggah cover ke Google Drive...");
+          const resCover = await fetch(gasUrl, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({
+              action: "upload",
+              category: "Covers",
+              fileName: `${code}_cover.jpg`,
+              mimeType: coverMime || "image/jpeg",
+              base64Data: coverBase64,
+            }),
+          });
+          const dataCover = await resCover.json();
+          if (!dataCover.success) throw new Error(dataCover.error || "Gagal unggah cover ke Drive.");
+          coverUrl = dataCover.viewUrl;
+          coverDriveId = dataCover.fileId;
+        }
+
+        // 2. Upload .cbz/.zip ukuran besar langsung ke Google Drive
+        if (comicBase64) {
+          if (!gasUrl) throw new Error("NEXT_PUBLIC_GAS_WEBAPP_URL belum diatur.");
+          setUploadNote(`Mengunggah ${comicFileName} ke Google Drive (mohon tunggu)...`);
+          const resComic = await fetch(gasUrl, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({
+              action: "upload",
+              category,
+              fileName: `${code}_${comicFileName || "comic.cbz"}`,
+              mimeType: comicMime || "application/zip",
+              base64Data: comicBase64,
+            }),
+          });
+          const dataComic = await resComic.json();
+          if (!dataComic.success) throw new Error(dataComic.error || "Gagal unggah file komik ke Drive.");
+          comicFileUrl = dataComic.downloadUrl;
+          comicDriveId = dataComic.fileId;
+        }
+
+        // 3. Simpan URL & metadata ringan ke MongoDB via Vercel API
+        setUploadNote("Menyimpan metadata ke database...");
         const res = await fetch("/api/comics", {
           method: "POST",
           headers: {
@@ -383,15 +552,18 @@ export default function HomePage() {
             title,
             category,
             synopsis,
-            tags: selectedTags.length ? selectedTags : ["general"],
-            coverBase64,
-            coverMime,
-            comicBase64,
-            comicFileName,
-            comicMime,
+            authors: payloadAuthors,
+            tags: payloadTags,
+            coverUrl,
+            coverDriveId,
+            comicFileUrl,
+            comicDriveId,
           }),
         });
-        if (!res.ok) throw new Error("Akses admin tidak valid.");
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error || "Gagal menyimpan metadata komik.");
+        }
       }
       setFormOpen(false);
       await fetchComics();
@@ -410,9 +582,9 @@ export default function HomePage() {
       headers: { "x-admin-secret": adminToken },
     });
     if (!res.ok) {
-  const errData = await res.json().catch(() => ({}));
-  throw new Error(errData.error || "Gagal menyimpan komik.");
-  }
+      alert("Gagal menghapus: Sesi admin tidak valid.");
+      return;
+    }
     setDetailComic(null);
     await fetchComics();
   }
@@ -472,11 +644,11 @@ export default function HomePage() {
                 if (/^#?\d{6}$/.test(val.trim())) {
                   const found = comics.find((c) => c.code === val.trim().replace("#", ""));
                   if (found) setDetailComic(found);
-                } else if (view === "tags") {
+                } else if (view === "tags" || view === "authors") {
                   setView("home");
                 }
               }}
-              placeholder="Cari judul, kode 6 digit, atau tag..."
+              placeholder="Cari judul, kode 6 digit, author, atau tag..."
               className="w-full h-9 px-3 bg-[#222229] text-[#eaeaf0] placeholder-[#858594] text-sm rounded-l border border-[#2e2e38] focus:outline-none focus:border-[#c93b5b]"
             />
             <button className="h-9 px-4 bg-[#c93b5b] hover:bg-[#b3304d] text-[#f5f5f7] rounded-r flex items-center justify-center transition">
@@ -494,6 +666,12 @@ export default function HomePage() {
               Random
             </button>
             <button
+              onClick={() => setView("authors")}
+              className={`transition ${view === "authors" ? "text-[#e05876] font-semibold" : "hover:text-[#e05876]"}`}
+            >
+              Authors
+            </button>
+            <button
               onClick={() => setView("tags")}
               className={`transition ${view === "tags" ? "text-[#e05876] font-semibold" : "hover:text-[#e05876]"}`}
             >
@@ -508,7 +686,6 @@ export default function HomePage() {
               <i className="fa-solid fa-heart text-[#c93b5b]" /> Favorites
             </button>
 
-            {/* Tombol Khusus Admin */}
             {isAdmin && (
               <div className="flex items-center gap-2 pl-3 border-l border-[#2e2e38]">
                 <button
@@ -563,6 +740,12 @@ export default function HomePage() {
               Koleksi
             </button>
             <button
+              onClick={() => { setView("authors"); setMobileMenuOpen(false); }}
+              className="w-full max-w-xs py-2.5 rounded text-center text-[#dcdce0] hover:bg-[#222229]"
+            >
+              Authors
+            </button>
+            <button
               onClick={() => { setView("tags"); setMobileMenuOpen(false); }}
               className="w-full max-w-xs py-2.5 rounded text-center text-[#dcdce0] hover:bg-[#222229]"
             >
@@ -597,7 +780,7 @@ export default function HomePage() {
 
       {/* MAIN */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-6">
-        {view !== "tags" ? (
+        {view !== "tags" && view !== "authors" ? (
           <>
             <div className="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3 border-b border-[#25252d]">
               <div className="flex items-center gap-2 flex-wrap">
@@ -616,14 +799,27 @@ export default function HomePage() {
                 ))}
               </div>
 
-              {activeTag && (
-                <div className="flex items-center gap-2 text-xs bg-[#1e1e24] border border-[#2e2e38] px-3 py-1 rounded">
-                  <span className="text-[#dcdce0]">Tag: {activeTag}</span>
-                  <button onClick={() => setActiveTag(null)} className="text-[#e05876] font-bold">
-                    Reset
-                  </button>
-                </div>
-              )}
+              <div className="flex items-center gap-2 flex-wrap">
+                {activeAuthor && (
+                  <div className="flex items-center gap-2 text-xs bg-[#1e1e24] border border-[#2e2e38] px-3 py-1 rounded">
+                    <span className="text-[#dcdce0]">
+                      <i className="fa-solid fa-pen-nib text-[#e86b86] mr-1" /> Author: {activeAuthor}
+                    </span>
+                    <button onClick={() => setActiveAuthor(null)} className="text-[#e05876] font-bold">
+                      Reset
+                    </button>
+                  </div>
+                )}
+
+                {activeTag && (
+                  <div className="flex items-center gap-2 text-xs bg-[#1e1e24] border border-[#2e2e38] px-3 py-1 rounded">
+                    <span className="text-[#dcdce0]">Tag: {activeTag}</span>
+                    <button onClick={() => setActiveTag(null)} className="text-[#e05876] font-bold">
+                      Reset
+                    </button>
+                  </div>
+                )}
+              </div>
 
               <div className="text-xs text-[#9a9aa8]">
                 Total: <span className="text-[#eaeaf0] font-bold">{filteredComics.length}</span> judul
@@ -665,9 +861,17 @@ export default function HomePage() {
                       )}
                     </div>
                     <div className="p-2.5 flex-1 flex flex-col justify-between">
-                      <h3 className="text-xs sm:text-sm font-semibold text-[#e2e2e8] group-hover:text-[#e86b86] line-clamp-2 mb-1.5 leading-snug">
-                        {c.title}
-                      </h3>
+                      <div>
+                        <h3 className="text-xs sm:text-sm font-semibold text-[#e2e2e8] group-hover:text-[#e86b86] line-clamp-2 mb-1 leading-snug">
+                          {c.title}
+                        </h3>
+                        {c.authors && c.authors.length > 0 && (
+                          <p className="text-[11px] text-[#9a9aa8] truncate mb-1.5">
+                            <i className="fa-solid fa-pen-nib text-[9px] mr-1 text-[#c93b5b]" />
+                            {c.authors.join(", ")}
+                          </p>
+                        )}
+                      </div>
                       <div className="flex flex-wrap gap-1">
                         {c.tags.slice(0, 3).map((t) => (
                           <span key={t} className="text-[10px] bg-[#23232a] text-[#9e9eac] px-1.5 py-0.5 rounded">
@@ -681,7 +885,7 @@ export default function HomePage() {
               </div>
             )}
           </>
-        ) : (
+        ) : view === "tags" ? (
           <div>
             <div className="text-center mb-6">
               <h1 className="text-2xl sm:text-3xl font-bold text-[#eaeaf0] mb-4">Tags</h1>
@@ -736,10 +940,65 @@ export default function HomePage() {
               ))}
             </div>
           </div>
+        ) : (
+          <div>
+            <div className="text-center mb-6">
+              <h1 className="text-2xl sm:text-3xl font-bold text-[#eaeaf0] mb-4">Authors</h1>
+              <div className="inline-flex rounded overflow-hidden border border-[#2e2e38]">
+                <button
+                  onClick={() => setAuthorSort("popular")}
+                  className={`px-4 py-1.5 text-xs sm:text-sm font-semibold transition ${
+                    authorSort === "popular" ? "bg-[#26262e] text-[#eaeaf0]" : "bg-[#18181d] text-[#8e8e9c]"
+                  }`}
+                >
+                  Popular
+                </button>
+                <button
+                  onClick={() => setAuthorSort("az")}
+                  className={`px-4 py-1.5 text-xs sm:text-sm font-semibold transition ${
+                    authorSort === "az" ? "bg-[#26262e] text-[#eaeaf0]" : "bg-[#18181d] text-[#8e8e9c]"
+                  }`}
+                >
+                  A-Z
+                </button>
+              </div>
+            </div>
+
+            {authorSort === "az" && (
+              <div className="flex flex-wrap justify-center gap-2 mb-6 text-xs font-bold text-[#9a9aa8]">
+                {["ALL", "#", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("")].map((l) => (
+                  <button
+                    key={l}
+                    onClick={() => setSelectedAuthorLetter(l)}
+                    className={`px-2 py-0.5 rounded transition ${
+                      selectedAuthorLetter === l ? "bg-[#c93b5b] text-[#f5f5f7]" : "hover:text-[#eaeaf0]"
+                    }`}
+                  >
+                    {l === "ALL" ? "Semua" : l}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2">
+              {authorStats.map(([name, count]) => (
+                <button
+                  key={name}
+                  onClick={() => { setActiveAuthor(name); setView("home"); }}
+                  className="flex items-center justify-between bg-[#1e1e24] hover:bg-[#27272f] border border-[#282832] rounded overflow-hidden text-left transition"
+                >
+                  <span className="px-3 py-1.5 text-xs sm:text-sm text-[#dcdce0] font-medium truncate">{name}</span>
+                  <span className="px-2.5 py-1.5 bg-[#16161b] text-[#9a9aa8] text-xs font-mono border-l border-[#282832]">
+                    {count}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
         )}
       </main>
 
-      {/* FOOTER MINIMALIS DENGAN AKSES ADMIN TERSEMBUNYI */}
+      {/* FOOTER */}
       <footer className="border-t border-[#222229] bg-[#141418] py-4 px-3 sm:px-6 text-xs text-[#6f6f7e]">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <span>Archive of Goon &copy; 2026</span>
@@ -842,18 +1101,44 @@ export default function HomePage() {
                   <p className="text-xs sm:text-sm text-[#b8b8c4] leading-relaxed mb-4">
                     {detailComic.synopsis || "Belum ada sinopsis."}
                   </p>
-                  <div className="flex flex-wrap gap-1.5 mb-4">
-                    {detailComic.tags.map((t) => (
-                      <button
-                        key={t}
-                        onClick={() => { setDetailComic(null); setActiveTag(t); setView("home"); }}
-                        className="px-2 py-0.5 rounded bg-[#23232a] hover:bg-[#c93b5b] text-[#d2d2dc] hover:text-white text-xs transition"
-                      >
-                        {t}
-                      </button>
-                    ))}
+
+                  {detailComic.authors && detailComic.authors.length > 0 && (
+                    <div className="mb-3">
+                      <span className="text-[11px] text-[#8e8e9c] font-semibold uppercase tracking-wider block mb-1">
+                        Authors:
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {detailComic.authors.map((a) => (
+                          <button
+                            key={a}
+                            onClick={() => { setDetailComic(null); setActiveAuthor(a); setView("home"); }}
+                            className="px-2.5 py-0.5 rounded bg-[#23232a] hover:bg-[#c93b5b] text-[#e86b86] hover:text-white border border-[#2e2e38] text-xs font-medium transition"
+                          >
+                            <i className="fa-solid fa-pen-nib text-[10px] mr-1" /> {a}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="mb-4">
+                    <span className="text-[11px] text-[#8e8e9c] font-semibold uppercase tracking-wider block mb-1">
+                      Tags:
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {detailComic.tags.map((t) => (
+                        <button
+                          key={t}
+                          onClick={() => { setDetailComic(null); setActiveTag(t); setView("home"); }}
+                          className="px-2 py-0.5 rounded bg-[#23232a] hover:bg-[#c93b5b] text-[#d2d2dc] hover:text-white text-xs transition"
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
+
                 <div className="pt-4 border-t border-[#27272f] flex flex-wrap gap-2">
                   <button
                     onClick={() => openReader(detailComic)}
@@ -871,7 +1156,6 @@ export default function HomePage() {
                     <i className="fa-solid fa-heart" />
                   </button>
 
-                  {/* Tombol Edit & Hapus hanya tampil untuk Admin */}
                   {isAdmin && (
                     <>
                       <button
@@ -993,7 +1277,95 @@ export default function HomePage() {
                 )}
               </div>
 
-              {/* ONE-CLICK TAGS + TAMBAHKAN GENRE + HAPUS GENRE */}
+              {/* AUTHORS */}
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                  <label className="text-[#a4a4b2]">
+                    Pilih Author (klik nama untuk memilih, klik <span className="text-rose-400">×</span> untuk menghapus)
+                  </label>
+                  {!showAddAuthor ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowAddAuthor(true)}
+                      className="px-2.5 py-1 rounded bg-[#222229] hover:bg-[#2b2b34] border border-[#2e2e38] text-xs text-[#e86b86] font-semibold flex items-center gap-1"
+                    >
+                      <i className="fa-solid fa-plus text-[10px]" /> tambahkan author
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="text"
+                        value={newAuthorName}
+                        onChange={(e) => setNewAuthorName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleAddNewAuthor();
+                          }
+                        }}
+                        placeholder="Nama author baru..."
+                        className="px-2.5 py-1 bg-[#222229] border border-[#3a3a46] rounded text-xs text-[#eaeaf0] w-36"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddNewAuthor}
+                        className="px-2.5 py-1 rounded bg-[#c93b5b] text-[#f5f5f7] text-xs font-semibold"
+                      >
+                        Tambah
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowAddAuthor(false)}
+                        className="px-2 py-1 rounded bg-[#26262e] text-[#9a9aa8] text-xs"
+                      >
+                        &times;
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-2.5 bg-[#141418] border border-[#282832] rounded max-h-28 overflow-y-auto flex flex-wrap gap-1.5">
+                  {allAuthors.map((a) => {
+                    const active = selectedAuthors.includes(a);
+                    return (
+                      <div
+                        key={a}
+                        className={`inline-flex items-center rounded text-xs font-medium border transition overflow-hidden ${
+                          active
+                            ? "bg-[#c93b5b] text-[#f5f5f7] border-[#c93b5b]"
+                            : "bg-[#202027] hover:bg-[#2a2a33] text-[#c8c8d2] border-[#2c2c36]"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleAuthorSelection(a)}
+                          className="pl-2.5 pr-1.5 py-1 flex items-center gap-1.5"
+                        >
+                          {active && <i className="fa-solid fa-check text-[10px]" />}
+                          <span>{a}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleRemoveAuthor(a);
+                          }}
+                          title={`Hapus author "${a}"`}
+                          className={`px-1.5 py-1 text-[11px] leading-none transition ${
+                            active
+                              ? "text-white/80 hover:text-white hover:bg-black/20"
+                              : "text-[#7c7c8c] hover:text-rose-400 hover:bg-rose-500/15"
+                          }`}
+                        >
+                          &times;
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* TAGS */}
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                   <label className="text-[#a4a4b2]">
@@ -1040,7 +1412,7 @@ export default function HomePage() {
                   )}
                 </div>
 
-                <div className="p-2.5 bg-[#141418] border border-[#282832] rounded max-h-40 overflow-y-auto flex flex-wrap gap-1.5">
+                <div className="p-2.5 bg-[#141418] border border-[#282832] rounded max-h-36 overflow-y-auto flex flex-wrap gap-1.5">
                   {allGenres.map((g) => {
                     const active = selectedTags.includes(g);
                     return (
@@ -1191,4 +1563,3 @@ export default function HomePage() {
     </>
   );
 }
-
