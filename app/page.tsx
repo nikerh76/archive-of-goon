@@ -742,7 +742,7 @@ export default function HomePage() {
       {/* FOOTER MINIMALIS DENGAN AKSES ADMIN TERSEMBUNYI */}
       <footer className="border-t border-[#222229] bg-[#141418] py-4 px-3 sm:px-6 text-xs text-[#6f6f7e]">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <span>Archive of Goon &copy; {new Date().getFullYear()}</span>
+          <span>Archive of Goon &copy; 2026</span>
           {isAdmin ? (
             <span className="text-emerald-400/90 font-medium flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" /> Admin Aktif
