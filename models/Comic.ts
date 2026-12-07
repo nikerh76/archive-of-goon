@@ -1,4 +1,4 @@
-import mongoose, { Schema, models } from "mongoose";
+import mongoose, { Schema, Model } from "mongoose";
 
 const ComicSchema = new Schema(
   {
@@ -16,4 +16,5 @@ const ComicSchema = new Schema(
   { timestamps: true }
 );
 
-export const Comic = models.Comic || mongoose.model("Comic", ComicSchema);
+export const Comic: Model<any> =
+  (mongoose.models.Comic as Model<any>) || mongoose.model<any>("Comic", ComicSchema);
