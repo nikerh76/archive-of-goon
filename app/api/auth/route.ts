@@ -2,15 +2,23 @@ import { NextResponse } from "next/server";
 
 export async function POST(req: Request) {
   try {
-    const { password } = await req.json();
-    const validSecret = process.env.ADMIN_SECRET;
+    const body = await req.json();
+    const inputPassword = String(body.password ?? body.secret ?? "").trim();
+    const envSecret = String(process.env.ADMIN_SECRET ?? "").trim();
 
-    if (!validSecret || password !== validSecret) {
-      return NextResponse.json({ success: false, error: "Password admin salah" }, { status: 401 });
+    if (!envSecret) {
+      return NextResponse.json(
+        { error: "ADMIN_SECRET belum dikonfigurasi di server." },
+        { status: 500 }
+      );
     }
 
-    return NextResponse.json({ success: true });
+    if (inputPassword === envSecret) {
+      return NextResponse.json({ success: true });
+    }
+
+    return NextResponse.json({ error: "Password salah." }, { status: 401 });
   } catch {
-    return NextResponse.json({ success: false, error: "Terjadi kesalahan" }, { status: 500 });
+    return NextResponse.json({ error: "Permintaan tidak valid." }, { status: 400 });
   }
 }
