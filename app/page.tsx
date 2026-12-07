@@ -31,6 +31,17 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
+  // Role & Admin Auth State
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [adminToken, setAdminToken] = useState("");
+  const [loginModalOpen, setLoginModalOpen] = useState(false);
+  const [passwordInput, setPasswordInput] = useState("");
+  const [loginError, setLoginError] = useState("");
+  const [verifyingLogin, setVerifyingLogin] = useState(false);
+
+  // Reader local favorites (agar setiap pembaca punya daftar favorit masing-masing)
+  const [localFavIds, setLocalFavIds] = useState<string[]>([]);
+
   const [view, setView] = useState<"home" | "favorites" | "tags">("home");
   const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
   const [activeTag, setActiveTag] = useState<string | null>(null);
@@ -88,13 +99,74 @@ export default function HomePage() {
 
   useEffect(() => {
     fetchComics();
+
+    // Muat favorit lokal pembaca
     try {
+      const savedFavs = localStorage.getItem("aog_reader_favs");
+      if (savedFavs) setLocalFavIds(JSON.parse(savedFavs));
+
       const savedCustom = localStorage.getItem("aog_custom_genres");
       const savedHidden = localStorage.getItem("aog_hidden_genres");
       if (savedCustom) setCustomGenres(JSON.parse(savedCustom));
       if (savedHidden) setHiddenGenres(JSON.parse(savedHidden));
     } catch {}
+
+    // Cek sesi admin aktif di tab ini atau parameter ?admin=1
+    const savedAdminSecret = sessionStorage.getItem("aog_admin_secret");
+    if (savedAdminSecret) {
+      setAdminToken(savedAdminSecret);
+      setIsAdmin(true);
+    } else if (typeof window !== "undefined" && window.location.search.includes("admin=1")) {
+      setLoginModalOpen(true);
+    }
   }, []);
+
+  async function handleAdminLogin(e: React.FormEvent) {
+    e.preventDefault();
+    setVerifyingLogin(true);
+    setLoginError("");
+    try {
+      const res = await fetch("/api/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: passwordInput }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        sessionStorage.setItem("aog_admin_secret", passwordInput);
+        setAdminToken(passwordInput);
+        setIsAdmin(true);
+        setLoginModalOpen(false);
+        setPasswordInput("");
+      } else {
+        setLoginError(data.error || "Password salah.");
+      }
+    } catch {
+      setLoginError("Gagal terhubung ke server.");
+    } finally {
+      setVerifyingLogin(false);
+    }
+  }
+
+  function handleAdminLogout() {
+    sessionStorage.removeItem("aog_admin_secret");
+    setAdminToken("");
+    setIsAdmin(false);
+    setFormOpen(false);
+  }
+
+  function isComicFavorited(comicId: string) {
+    return localFavIds.includes(comicId);
+  }
+
+  function handleToggleFavorite(c: ComicItem) {
+    const exists = localFavIds.includes(c._id);
+    const updated = exists
+      ? localFavIds.filter((id) => id !== c._id)
+      : [...localFavIds, c._id];
+    setLocalFavIds(updated);
+    localStorage.setItem("aog_reader_favs", JSON.stringify(updated));
+  }
 
   const allGenres = useMemo(() => {
     const hiddenSet = new Set(hiddenGenres.map((h) => h.toLowerCase()));
@@ -114,7 +186,7 @@ export default function HomePage() {
 
   const filteredComics = useMemo(() => {
     return comics.filter((c) => {
-      if (view === "favorites" && !c.isFavorite) return false;
+      if (view === "favorites" && !localFavIds.includes(c._id)) return false;
       if (categoryFilter !== "ALL" && c.category !== categoryFilter) return false;
       if (activeTag && !c.tags.map((t) => t.toLowerCase()).includes(activeTag.toLowerCase())) return false;
       if (searchQuery.trim()) {
@@ -126,7 +198,7 @@ export default function HomePage() {
       }
       return true;
     });
-  }, [comics, view, categoryFilter, activeTag, searchQuery]);
+  }, [comics, view, localFavIds, categoryFilter, activeTag, searchQuery]);
 
   const tagStats = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -160,6 +232,7 @@ export default function HomePage() {
   }
 
   function openCreateModal() {
+    if (!isAdmin) return;
     setEditingComic(null);
     setCode(generateCode());
     setTitle("");
@@ -175,6 +248,7 @@ export default function HomePage() {
   }
 
   function openEditModal(c: ComicItem) {
+    if (!isAdmin) return;
     setDetailComic(null);
     setEditingComic(c);
     setCode(c.code);
@@ -269,12 +343,16 @@ export default function HomePage() {
 
   async function handleSaveComic(e: React.FormEvent) {
     e.preventDefault();
+    if (!isAdmin) return;
     setSaving(true);
     try {
       if (editingComic) {
-        await fetch(`/api/comics/${editingComic._id}`, {
+        const res = await fetch(`/api/comics/${editingComic._id}`, {
           method: "PATCH",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "x-admin-secret": adminToken,
+          },
           body: JSON.stringify({
             code,
             title,
@@ -283,10 +361,14 @@ export default function HomePage() {
             tags: selectedTags.length ? selectedTags : ["general"],
           }),
         });
+        if (!res.ok) throw new Error("Akses admin tidak valid.");
       } else {
-        await fetch("/api/comics", {
+        const res = await fetch("/api/comics", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "x-admin-secret": adminToken,
+          },
           body: JSON.stringify({
             code,
             title,
@@ -300,31 +382,29 @@ export default function HomePage() {
             comicMime,
           }),
         });
+        if (!res.ok) throw new Error("Akses admin tidak valid.");
       }
       setFormOpen(false);
       await fetchComics();
-    } catch (err) {
-      alert("Gagal menyimpan komik.");
+    } catch (err: any) {
+      alert(err.message || "Gagal menyimpan komik.");
     } finally {
       setSaving(false);
     }
   }
 
   async function handleDeleteComic(id: string) {
+    if (!isAdmin) return;
     if (!confirm("Hapus komik ini dari MongoDB dan Google Drive?")) return;
-    await fetch(`/api/comics/${id}`, { method: "DELETE" });
-    setDetailComic(null);
-    await fetchComics();
-  }
-
-  async function handleToggleFavorite(c: ComicItem) {
-    const res = await fetch(`/api/comics/${c._id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ isFavorite: !c.isFavorite }),
+    const res = await fetch(`/api/comics/${id}`, {
+      method: "DELETE",
+      headers: { "x-admin-secret": adminToken },
     });
-    const updated = await res.json();
-    setDetailComic(updated);
+    if (!res.ok) {
+      alert("Gagal menghapus: Sesi admin tidak valid.");
+      return;
+    }
+    setDetailComic(null);
     await fetchComics();
   }
 
@@ -358,7 +438,7 @@ export default function HomePage() {
 
   return (
     <>
-      {/* NAVBAR - Low-Glare Charcoal & Muted Crimson + Slimy Goon Brand */}
+      {/* NAVBAR */}
       <header className="bg-[#18181d] border-b border-[#27272f] sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-3">
           <button onClick={() => setView("home")} className="flex items-center gap-1.5 shrink-0 group">
@@ -418,12 +498,25 @@ export default function HomePage() {
             >
               <i className="fa-solid fa-heart text-[#c93b5b]" /> Favorites
             </button>
-            <button
-              onClick={openCreateModal}
-              className="bg-[#c93b5b] hover:bg-[#b3304d] text-[#f5f5f7] px-3 py-1.5 rounded text-xs font-semibold flex items-center gap-1.5 transition"
-            >
-              <i className="fa-solid fa-plus" /> Upload Komik
-            </button>
+
+            {/* Tombol Khusus Admin */}
+            {isAdmin && (
+              <div className="flex items-center gap-2 pl-3 border-l border-[#2e2e38]">
+                <button
+                  onClick={openCreateModal}
+                  className="bg-[#c93b5b] hover:bg-[#b3304d] text-[#f5f5f7] px-3 py-1.5 rounded text-xs font-semibold flex items-center gap-1.5 transition"
+                >
+                  <i className="fa-solid fa-plus" /> Upload Komik
+                </button>
+                <button
+                  onClick={handleAdminLogout}
+                  title="Keluar dari Mode Admin"
+                  className="bg-[#24242c] hover:bg-[#2f2f39] text-[#9a9aa8] hover:text-white px-2.5 py-1.5 rounded text-xs border border-[#2e2e38]"
+                >
+                  <i className="fa-solid fa-right-from-bracket" />
+                </button>
+              </div>
+            )}
           </nav>
 
           <button
@@ -472,12 +565,23 @@ export default function HomePage() {
             >
               Favorites
             </button>
-            <button
-              onClick={() => { openCreateModal(); setMobileMenuOpen(false); }}
-              className="w-full max-w-xs py-2.5 rounded bg-[#2a5c4b] hover:bg-[#326e5a] text-[#e6f4ef] font-semibold"
-            >
-              + Upload Komik Baru
-            </button>
+
+            {isAdmin && (
+              <>
+                <button
+                  onClick={() => { openCreateModal(); setMobileMenuOpen(false); }}
+                  className="w-full max-w-xs py-2.5 rounded bg-[#2a5c4b] hover:bg-[#326e5a] text-[#e6f4ef] font-semibold"
+                >
+                  + Upload Komik Baru
+                </button>
+                <button
+                  onClick={() => { handleAdminLogout(); setMobileMenuOpen(false); }}
+                  className="w-full max-w-xs py-2 rounded bg-[#24242c] text-[#9a9aa8] text-xs"
+                >
+                  Keluar Mode Admin
+                </button>
+              </>
+            )}
           </div>
         )}
       </header>
@@ -518,10 +622,12 @@ export default function HomePage() {
             </div>
 
             {loading ? (
-              <div className="text-center py-20 text-[#9a9aa8] text-sm">Memuat koleksi dari MongoDB...</div>
+              <div className="text-center py-20 text-[#9a9aa8] text-sm">Memuat koleksi...</div>
             ) : filteredComics.length === 0 ? (
               <div className="text-center py-20 text-[#9a9aa8] text-sm">
-                Belum ada komik. Klik tombol <strong className="text-[#dcdce0]">+ Upload Komik</strong> untuk menambahkan.
+                {view === "favorites"
+                  ? "Belum ada komik yang ditandai sebagai favorit."
+                  : "Belum ada komik dalam daftar ini."}
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
@@ -543,6 +649,11 @@ export default function HomePage() {
                       <span className="absolute top-2 right-2 bg-[#c93b5b]/90 text-[#f5f5f7] text-[10px] font-bold px-1.5 py-0.5 rounded uppercase">
                         {c.category}
                       </span>
+                      {isComicFavorited(c._id) && (
+                        <span className="absolute bottom-2 right-2 bg-[#121215]/80 text-[#c93b5b] w-6 h-6 rounded-full flex items-center justify-center text-xs">
+                          <i className="fa-solid fa-heart" />
+                        </span>
+                      )}
                     </div>
                     <div className="p-2.5 flex-1 flex flex-col justify-between">
                       <h3 className="text-xs sm:text-sm font-semibold text-[#e2e2e8] group-hover:text-[#e86b86] line-clamp-2 mb-1.5 leading-snug">
@@ -619,6 +730,76 @@ export default function HomePage() {
         )}
       </main>
 
+      {/* FOOTER MINIMALIS DENGAN AKSES ADMIN TERSEMBUNYI */}
+      <footer className="border-t border-[#222229] bg-[#141418] py-4 px-3 sm:px-6 text-xs text-[#6f6f7e]">
+        <div className="max-w-7xl mx-auto flex items-center justify-between">
+          <span>Archive of Goon &copy; {new Date().getFullYear()}</span>
+          {isAdmin ? (
+            <span className="text-emerald-400/90 font-medium flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" /> Admin Aktif
+            </span>
+          ) : (
+            <button
+              onClick={() => {
+                setLoginError("");
+                setLoginModalOpen(true);
+              }}
+              title="Masuk sebagai Admin"
+              className="text-[#555564] hover:text-[#9a9aa8] transition p-1"
+            >
+              <i className="fa-solid fa-lock text-[11px]" />
+            </button>
+          )}
+        </div>
+      </footer>
+
+      {/* MODAL LOGIN ADMIN */}
+      {loginModalOpen && (
+        <div className="fixed inset-0 z-50 bg-[#0a0a0d]/85 backdrop-blur-sm flex items-center justify-center p-3">
+          <div className="bg-[#1a1a1f] border border-[#2a2a34] rounded-lg max-w-sm w-full overflow-hidden">
+            <div className="flex justify-between items-center px-4 py-3 bg-[#151519] border-b border-[#27272f]">
+              <h3 className="font-bold text-[#eaeaf0] text-sm flex items-center gap-2">
+                <i className="fa-solid fa-shield-halved text-[#c93b5b]" /> Verifikasi Admin
+              </h3>
+              <button onClick={() => setLoginModalOpen(false)} className="text-[#9a9aa8] hover:text-white text-lg px-1">
+                &times;
+              </button>
+            </div>
+            <form onSubmit={handleAdminLogin} className="p-4 space-y-3 text-sm">
+              <div>
+                <label className="block text-xs text-[#a4a4b2] mb-1">Masukkan Password Admin</label>
+                <input
+                  type="password"
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  required
+                  autoFocus
+                  placeholder="••••••••"
+                  className="w-full px-3 py-2 bg-[#222229] border border-[#2e2e38] rounded text-[#eaeaf0] focus:outline-none focus:border-[#c93b5b]"
+                />
+              </div>
+              {loginError && <p className="text-xs text-rose-400">{loginError}</p>}
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setLoginModalOpen(false)}
+                  className="px-3.5 py-1.5 rounded bg-[#24242c] text-xs text-[#b4b4c0]"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={verifyingLogin}
+                  className="px-4 py-1.5 rounded bg-[#c93b5b] hover:bg-[#b3304d] text-xs text-white font-semibold disabled:opacity-50"
+                >
+                  {verifyingLogin ? "Memeriksa..." : "Masuk Admin"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* MODAL DETAIL */}
       {detailComic && (
         <div className="fixed inset-0 z-50 bg-[#0a0a0d]/85 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto">
@@ -673,24 +854,31 @@ export default function HomePage() {
                   </button>
                   <button
                     onClick={() => handleToggleFavorite(detailComic)}
+                    title="Simpan ke Favorit"
                     className={`px-3.5 py-2.5 rounded text-xs sm:text-sm transition ${
-                      detailComic.isFavorite ? "bg-[#c93b5b] text-white" : "bg-[#23232a] text-[#c8c8d2]"
+                      isComicFavorited(detailComic._id) ? "bg-[#c93b5b] text-white" : "bg-[#23232a] text-[#c8c8d2]"
                     }`}
                   >
                     <i className="fa-solid fa-heart" />
                   </button>
-                  <button
-                    onClick={() => openEditModal(detailComic)}
-                    className="bg-amber-500/15 text-amber-300 border border-amber-500/30 px-3.5 py-2.5 rounded text-xs sm:text-sm"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    onClick={() => handleDeleteComic(detailComic._id)}
-                    className="bg-rose-500/15 text-rose-300 border border-rose-500/30 px-3.5 py-2.5 rounded text-xs sm:text-sm"
-                  >
-                    Hapus
-                  </button>
+
+                  {/* Tombol Edit & Hapus hanya tampil untuk Admin */}
+                  {isAdmin && (
+                    <>
+                      <button
+                        onClick={() => openEditModal(detailComic)}
+                        className="bg-amber-500/15 text-amber-300 border border-amber-500/30 px-3.5 py-2.5 rounded text-xs sm:text-sm"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        onClick={() => handleDeleteComic(detailComic._id)}
+                        className="bg-rose-500/15 text-rose-300 border border-rose-500/30 px-3.5 py-2.5 rounded text-xs sm:text-sm"
+                      >
+                        Hapus
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -699,7 +887,7 @@ export default function HomePage() {
       )}
 
       {/* MODAL ADMIN FORM */}
-      {formOpen && (
+      {isAdmin && formOpen && (
         <div className="fixed inset-0 z-50 bg-[#0a0a0d]/85 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto">
           <div className="bg-[#1a1a1f] border border-[#2a2a34] rounded-lg max-w-2xl w-full overflow-hidden my-auto">
             <div className="flex justify-between items-center px-4 py-3 bg-[#151519] border-b border-[#27272f]">

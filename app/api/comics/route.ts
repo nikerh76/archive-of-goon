@@ -10,6 +10,11 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
+    const secret = req.headers.get("x-admin-secret");
+    if (!process.env.ADMIN_SECRET || secret !== process.env.ADMIN_SECRET) {
+      return NextResponse.json({ error: "Akses ditolak: Khusus Admin" }, { status: 401 });
+    }
+
     await connectDB();
     const body = await req.json();
 
@@ -62,7 +67,7 @@ export async function POST(req: Request) {
       category: body.category,
       synopsis: body.synopsis,
       tags: body.tags,
-      coverUrl: coverUrl || `https://placehold.co/400x600/1f1f1f/ed2553?text=%23${body.code}`,
+      coverUrl: coverUrl || `https://placehold.co/400x600/1f1f1f/c93b5b?text=%23${body.code}`,
       coverDriveId,
       comicFileUrl,
       comicDriveId,

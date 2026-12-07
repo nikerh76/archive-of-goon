@@ -4,6 +4,11 @@ import { Comic } from "@/models/Comic";
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const secret = req.headers.get("x-admin-secret");
+    if (!process.env.ADMIN_SECRET || secret !== process.env.ADMIN_SECRET) {
+      return NextResponse.json({ error: "Akses ditolak: Khusus Admin" }, { status: 401 });
+    }
+
     await connectDB();
     const { id } = await params;
     const body = await req.json();
@@ -14,8 +19,13 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   }
 }
 
-export async function DELETE(_: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const secret = req.headers.get("x-admin-secret");
+    if (!process.env.ADMIN_SECRET || secret !== process.env.ADMIN_SECRET) {
+      return NextResponse.json({ error: "Akses ditolak: Khusus Admin" }, { status: 401 });
+    }
+
     await connectDB();
     const { id } = await params;
     const comic = await Comic.findById(id);
