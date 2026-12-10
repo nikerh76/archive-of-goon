@@ -1,3 +1,4 @@
+// File: lib/mongodb.ts
 import mongoose from "mongoose";
 
 let cached = (global as any).mongoose || { conn: null, promise: null };
@@ -14,7 +15,14 @@ export async function connectDB() {
     cached.promise = mongoose.connect(MONGODB_URI, { bufferCommands: false });
   }
 
-  cached.conn = await cached.promise;
+  try {
+    cached.conn = await cached.promise;
+  } catch (err) {
+    // Jika koneksi gagal, reset agar percobaan berikutnya mencoba lagi
+    cached.promise = null;
+    throw err;
+  }
+
   (global as any).mongoose = cached;
   return cached.conn;
 }

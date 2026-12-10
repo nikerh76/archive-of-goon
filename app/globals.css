@@ -1,26 +1,29 @@
+/* File: app/globals.css - Tema Archive of Alexandria (Baghdad & Alexandria) */
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --lapis: #0e1424;      /* langit malam / lapis lazuli */
+  --gold: #d4af37;       /* emas kubah & mozaik */
+  --papyrus: #e8dcc0;    /* papirus & perkamen */
+  --turquoise: #1f6f78;  /* ubin biru-hijau Baghdad */
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--lapis);
+  /* sinar emas dari atas + pola bintang geometris ala mozaik Islam */
+  background-image:
+    radial-gradient(ellipse at top, rgba(212, 175, 55, 0.08), transparent 55%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Cg fill='none' stroke='%23d4af37' stroke-opacity='0.07' stroke-width='1'%3E%3Crect x='16' y='16' width='48' height='48'/%3E%3Crect x='16' y='16' width='48' height='48' transform='rotate%2845 40 40%29'/%3E%3Ccircle cx='40' cy='40' r='6'/%3E%3C/g%3E%3C/svg%3E");
+  background-attachment: fixed;
+  color: var(--papyrus);
+  font-family: ui-sans-serif, system-ui, "Segoe UI", Arial, sans-serif;
+}
+
+h1 {
+  font-family: var(--font-display), serif;
+  letter-spacing: 0.04em;
+}
+
+::selection {
+  background: rgba(212, 175, 55, 0.3);
 }
